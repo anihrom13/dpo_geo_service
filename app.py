@@ -26,8 +26,8 @@ for k, v in {  # Значения, с которых начинается нов
     "results": None,      # Результаты анализа (GeoDataFrame)
     "drawing": None,      # Последняя нарисованная область
     "bbox": None,         # Её ограничивающий прямоугольник
-    "map_center": [55.75, 37.62],  # При открытии карта центрируется на Москве.
-    "map_zoom": 11,  # Начальный уровень масштабирования.
+    "map_center": [61.251, 73.427],  # При открытии карта центрируется на Сургуте.
+    "map_zoom": 13,  # Начальный уровень масштабирования.
     "analysis_pending": False,  # Запрос анализа ждёт обработки.
     "analysis_error": None,  # Сообщение об ошибке расчёта.
     "custom_layer_error": None,  # Сообщение об ошибке в форме слоя.
@@ -163,7 +163,7 @@ with control_col:  # Наполняем правую колонку.
     selected_names = st.multiselect(  # Виджет выбора нескольких слоёв.
         "Выберите слои:",  # Подпись поля выбора.
         options=preset_names,  # Предлагаем названия из файла конфигурации.
-        default=preset_names[:2],    # По умолчанию первые два
+        default=["Школы", "Супермаркеты"],  # Слои для Сургута
     )
 
     selected_tags = [p.copy() for p in presets if p["name"] in selected_names]  # Копируем настройки перед правкой радиусов.
@@ -229,8 +229,8 @@ with control_col:  # Наполняем правую колонку.
 
 with map_col:  # Наполняем левую колонку.
     m = folium.Map(  # Базовая карта.
-        location=[55.75, 37.62],  # Начальный центр карты в порядке широта, долгота.
-        zoom_start=11,  # Уровень приближения при первом открытии.
+        location=[61.251, 73.427],  # Начальный центр карты в порядке широта, долгота.
+        zoom_start=13,  # Уровень приближения при первом открытии.
         tiles=None,  # Подложка добавляется явным вызовом ниже.
         max_bounds=True,  # Ограничиваем перемещение границами мировой карты.
         attribution_control=False,  # Скрываем панель подписи Leaflet.
@@ -306,6 +306,28 @@ with map_col:  # Наполняем левую колонку.
 
         if min_val < max_val:  # Легенда нужна, когда значения различаются.
             colormap.add_to(m)  # Показываем легенду при разных значениях индекса.
+
+        with control_col:
+            threshold = st.slider(
+                "Порог индекса",
+                min_value=-1.0,
+                max_value=1.0,
+                value=0.50,  # Начинаю с середины шкалы от 0 до 1 при положительных весах.
+                step=0.05,
+                key="low_index_threshold",
+            )
+            # Беру только ячейки со значением строго ниже порога.
+            low_cells = results_geo.loc[results_geo["index_score"] < threshold]
+            low_count = len(low_cells)
+            st.caption(f"Ниже порога: {low_count} из {len(results_geo)}")
+
+        if not low_cells.empty:
+            folium.GeoJson(
+                low_cells.to_json(),
+                name="Ячейки ниже порога",
+                style_function=lambda _: {"color": "#253b80", "weight": 4, "fill": False},
+                interactive=False,
+            ).add_to(m)
 
         folium.LayerControl().add_to(m)  # Переключатель слоёв.
         west, south, east, north = results_geo.total_bounds  # Получаем границы гексагонального слоя.
